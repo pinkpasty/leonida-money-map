@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leonida Money Map</title>
+<meta name="description" content="An unofficial GTA 6 money and collecting map of Leonida with five switchable categories: easy cash, drugs and stash houses, luxury watches, cars and collectibles. Each item is a coloured pin with a popup showing value, exact spot, codes and how to get it, plus a collected tick box. Search, hide-collected and remaining counts, with progress saved on the device.">
+<style>
+  :root{--bg:#0e1116;--panel:#161b23;--panel2:#1d2430;--line:#2a3342;--text:#eef2f7;--muted:#9aa6b8;
+    --cash:#2ecc71;--drugs:#b26bff;--watch:#f5b82e;--car:#3aa0ff;--coll:#ff5fa2}
+  *{box-sizing:border-box;margin:0;padding:0;min-width:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.45;overflow-x:clip}
+  button,input{font:inherit;color:inherit}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+  .top{position:sticky;top:0;z-index:20;background:rgba(14,17,22,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 12px 8px}
+  .row1{display:flex;align-items:center;gap:10px}
+  h1{font-size:20px;font-weight:900;letter-spacing:-.01em;flex:1}
+  .left{font-size:13px;color:var(--muted);white-space:nowrap}
+  .left b{color:var(--text);font-size:15px}
+  .search{margin-top:8px;display:flex;gap:8px}
+  .search input{flex:1;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 12px;font-size:16px}
+  .search input:focus{outline:2px solid var(--car);outline-offset:0}
+  .hide{flex:none;display:flex;align-items:center;gap:6px;height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .hide input{width:18px;height:18px;accent-color:var(--cash)}
+  .left{text-align:right;line-height:1.25}
+  .earn{font-size:12px;color:var(--muted)}.earn b{color:var(--cash);font-size:13px}
+  .opts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .opts label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted)}
+  .opts select{height:38px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:0 10px;font-size:16px}
+  .cats{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-top:8px}
+  .cats::-webkit-scrollbar{display:none}
+  .cat{flex:none;display:flex;align-items:center;gap:7px;height:38px;padding:0 12px 0 6px;border-radius:999px;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 18%,var(--panel));font-size:13px;font-weight:800;cursor:pointer}
+  .cat i{width:26px;height:26px;border-radius:50%;background:var(--c);display:grid;place-items:center;font-style:normal;font-size:14px}
+  .cat small{font-weight:600;color:var(--muted)}
+  .cat.off{background:var(--panel);border-color:var(--line);opacity:.55}
+  .cat.off i{filter:grayscale(1)}
+</style>
+<div class="top">
+  <div class="row1"><h1>Leonida Money Map</h1><span class="left"><b id="leftN">0</b> left of <span id="allN">0</span><br><span class="earn">≈ <b id="earnN">$0</b> collected</span></span></div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search: name, place, code, car…" aria-label="Search items" autocomplete="off">
+    <label class="hide"><input type="checkbox" id="hideDone"> Hide collected</label>
+  </div>
+  <div class="opts">
+    <label>Chapter <select id="chap" aria-label="Show what's available up to this chapter"><option value="0">All</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">Final</option></select></label>
+    <label>Sort <select id="sort" aria-label="Sort the list"><option value="cat">By category</option><option value="pay">Biggest payout first</option></select></label>
+  </div>
+  <div class="cats" id="cats"></div>
+</div>
+
+<style>
+  .layout{display:grid;gap:12px;padding:12px;max-width:1500px;margin:0 auto}
+  @media(min-width:960px){.layout{grid-template-columns:minmax(0,1.35fr) minmax(340px,1fr);align-items:start}.mapcol{position:sticky;top:196px}}
+  .viewport{position:relative;height:clamp(380px,62vh,760px);overflow:hidden;border-radius:14px;border:1px solid var(--line);background:#1aa7c9;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+  @media(min-width:960px){.viewport{height:calc(100vh - 222px)}}
+  .viewport.drag{cursor:grabbing}
+  .plane{position:absolute;left:0;top:0;transform-origin:0 0}
+  .plane img{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
+  .pin{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:2px solid #fff;background:var(--c);display:grid;place-items:center;font-size:14px;line-height:1;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.55);transform:scale(var(--is,1));padding:0}
+  .pin.r{border-style:dashed}
+  .pin.done{filter:grayscale(1) brightness(.8);opacity:.65}
+  .pin.sel{outline:3px solid #111;z-index:3}
+  .pin.off,.pin.inclu{display:none}
+  .pin:focus-visible{outline:3px solid #111}
+  .lab{position:absolute;transform:translate(-50%,-50%) scale(var(--is,1));white-space:nowrap;font:800 13px system-ui,sans-serif;color:#0e1116;background:rgba(255,255,255,.9);border-radius:6px;padding:2px 7px;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+  .lab.big{font-size:15px;background:rgba(14,17,22,.82);color:#fff}
+  #labels.off{display:none}
+  .nomap{position:absolute;inset:0;z-index:6;display:none;place-items:center;background:rgba(14,17,22,.88);padding:20px;text-align:center}
+  .nomap.show{display:grid}
+  .nomap div{max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .nomap b{font-size:17px}.nomap p{color:var(--muted);font-size:14px;margin:8px 0 14px}
+  .pick{display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:12px;background:var(--cash);color:#0e1116;font-weight:800;cursor:pointer}
+  #clusters{position:absolute;inset:0;pointer-events:none;z-index:2}
+  .clu{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:#0e1116;color:#fff;border:3px solid #fff;font-weight:900;font-size:13px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.6);padding:0}
+  .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:4}
+  .zoom button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(22,27,35,.92);font-size:20px;font-weight:800;cursor:pointer}
+  .hint{position:absolute;left:10px;bottom:10px;z-index:4;background:rgba(14,17,22,.85);border-radius:10px;padding:6px 10px;font-size:12px;color:var(--muted);pointer-events:none;transition:opacity .4s}
+  .key{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
+  .key span{display:flex;align-items:center;gap:5px}
+  .key i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:#667}
+  .key i.d{border-style:dashed}
+</style>
+<div class="layout">
+<section class="mapcol">
+  <div class="viewport" id="vp">
+    <div class="plane" id="plane"><img alt="Map of Leonida" id="mapimg"><div id="labels"></div><div id="pins"></div></div>
+    <div id="clusters"></div>
+    <div class="nomap" id="nomap"><div><b>Add your map image</b><p>Pick the Leonida map picture saved on your device (the 1086 × 1448 "Visit Leonida" map the pins are lined up to). It's remembered in this browser.</p><label class="pick">Choose map image<input type="file" accept="image/*" id="mapfile" hidden></label></div></div>
+    <div class="hint" id="hint">Drag to move · pinch or +/− to zoom · tap a pin</div>
+    <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show whole map" style="font-size:14px">⤢</button><button id="lbl" aria-label="Toggle clean place labels" aria-pressed="true" style="font-size:13px">Aa</button><button id="chmap" aria-label="Change map image" style="font-size:16px">🗺</button></div>
+  </div>
+  <div class="key"><span><i></i>Solid pin: place is named on this map (spot is approximate)</span><span><i class="d"></i>Dashed pin: rough, district not shown on this map</span></div>
+</section>
+
+<style>
+  .side{display:flex;flex-direction:column;gap:10px}
+  .detail{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c,#555);border-radius:14px;padding:14px;display:none}
+  .detail.open{display:block}
+  @media(max-width:959px){.detail{position:fixed;left:8px;right:8px;bottom:8px;z-index:30;max-height:66vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.7)}}
+  .dhead{display:flex;gap:10px;align-items:flex-start}
+  .dhead h2{font-size:18px;line-height:1.2;flex:1}
+  .x{flex:none;width:40px;height:40px;border:0;background:var(--panel2);border-radius:10px;font-size:20px;cursor:pointer;color:var(--muted)}
+  .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c)}
+  .val{font-size:20px;font-weight:900;color:var(--cash);margin:8px 0 2px}
+  .place{color:var(--muted);font-size:14px}
+  .acc{font-size:12px;margin-top:6px;padding:6px 9px;border-radius:8px;background:var(--panel2);color:var(--muted)}
+  .acc.warn{background:#3a2a10;color:#ffd38a}
+  .codes{display:grid;gap:6px;margin-top:10px}
+  .codes div{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0f2238;border:1px solid #23466e;border-radius:10px;padding:7px 10px;font-size:13px;color:var(--muted)}
+  .codes b{font:800 20px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.1em;color:#8fd0ff}
+  .codes b.t{font:700 14px system-ui,sans-serif;letter-spacing:0;color:var(--text);text-align:right}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;margin-top:10px}
+  dt{color:var(--muted);font-weight:700}
+  .sell{margin-top:12px;padding:10px 12px;border-radius:12px;background:#122a1c;border:1px solid #1f5a37;font-size:13px}
+  .sell p{color:var(--muted);margin:4px 0 8px}
+  .sellbtns{display:flex;flex-wrap:wrap;gap:6px}
+  .sb{border:1px solid var(--line);background:var(--panel2);border-radius:9px;min-height:36px;padding:0 10px;font-size:13px;font-weight:700;cursor:pointer}
+  .sb.best{border-color:var(--cash);color:var(--cash)}
+  .got{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--panel2);font-weight:800;cursor:pointer}
+  .got input{width:26px;height:26px;accent-color:var(--cash)}
+  .list{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .grp{padding:10px 12px 6px;font-size:13px;font-weight:900;color:var(--c);display:flex;justify-content:space-between;border-top:1px solid var(--line);background:var(--panel2)}
+  .grp:first-child{border-top:0}
+  .grp small{color:var(--muted);font-weight:600}
+  .it{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line);cursor:pointer}
+  .it:hover{background:var(--panel2)}
+  .it input{flex:none;width:24px;height:24px;accent-color:var(--cash);cursor:pointer}
+  .it .dot{flex:none;width:26px;height:26px;border-radius:50%;background:var(--c);display:grid;place-items:center;font-size:13px;border:2px solid #fff}
+  .it .dot.r{border-style:dashed}
+  .it .dot.n{background:var(--panel2);border-color:var(--c)}
+  .it .tx{flex:1}
+  .it .tx b{display:block;font-size:14px;line-height:1.25}
+  .it .tx span{font-size:12px;color:var(--muted)}
+  .it .v{flex:none;font-size:12px;font-weight:800;color:var(--cash);text-align:right;max-width:40%}
+  .it.done .tx b{text-decoration:line-through;opacity:.6}
+  .it.hidden{display:none}
+  .empty{padding:24px;text-align:center;color:var(--muted)}
+  .notes{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13px;color:var(--muted)}
+  .notes h3{font-size:14px;color:var(--text);margin-bottom:6px}
+  .notes li{margin:0 0 5px 16px}
+  .bk{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #bktxt{width:100%;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:8px;font:13px ui-monospace,monospace;resize:vertical}
+  #bkmsg{font-size:13px;color:var(--cash);margin-top:8px}
+  .reset{margin-top:8px;background:none;border:1px solid var(--line);color:var(--muted);border-radius:10px;height:40px;padding:0 14px;cursor:pointer}
+</style>
+<section class="side">
+  <div class="detail" id="detail" aria-live="polite"></div>
+  <div class="list" id="list"></div>
+  <div class="notes">
+    <h3>How to read this map</h3>
+    <ul>
+      <li>Every marker is placed by the area name on this map, so it gets you to the right place, not the exact door. The "How" text gives the exact spot.</li>
+      <li>Items marked <b>No marker</b> are random, or are in a place this map doesn't label.</li>
+      <li><b>Unconfirmed</b> means guides disagree or only one guide reports it.</li>
+      <li>Values come from player guides (Nov–Dec 2026). Robbery takes are the ranges the game shows before you go in.</li>
+      <li>Drugs and marked bills must be sold to a fence before they count. Tyrone pays most for drugs; Yasmani pays most for jewellery and marked bills.</li>
+      <li>Store, pawn shop and bank safe codes change every robbery, so only fixed codes are listed.</li>
+    </ul>
+    <h3 style="margin-top:12px">Back up your progress</h3>
+    <p>Your ticks are saved in this browser only. Copy the code to keep it safe or move it to another device, then paste it there and press Restore.</p>
+    <div class="bk"><button class="reset" id="bkcopy">Copy backup code</button><button class="reset" id="bkshow">Show code</button></div>
+    <textarea id="bktxt" rows="3" placeholder="Paste a backup code here" aria-label="Backup code"></textarea>
+    <div class="bk"><button class="reset" id="bkrestore">Restore from code</button><span id="bkmsg" role="status"></span></div>
+    <button class="reset" id="reset">Untick everything</button>
+    <p style="margin-top:8px;font-size:12px">Unofficial fan map, not affiliated with Rockstar Games. The map picture isn't included: the page uses map.jpg if it's next to this file, otherwise the image you pick (🗺 button). The Aa button adds clean place labels on top. Chapter filter uses only unlocks the guides state; anything without one shows from Chapter 1. Not affiliated with Rockstar Games.</p>
+  </div>
+</section>
+</div>
+
+<script>
+{
+const CAT={
+  cash:{n:"Easy cash",i:"💵",c:"var(--cash)"},
+  drugs:{n:"Drugs & stash houses",i:"💊",c:"var(--drugs)"},
+  watch:{n:"Luxury watches",i:"⌚",c:"var(--watch)"},
+  car:{n:"Cars",i:"🚗",c:"var(--car)"},
+  coll:{n:"Collectibles",i:"🃏",c:"var(--coll)"}
+};
+// acc: a = place named on this map (approximate spot) · r = rough, district not on this map · n = no marker
+// [id, cat, name, place, value, x, y, acc, how, unlock, risk, codes "label=code;…", unconfirmed?]
+const W="Can't be sold: fences, pawn shops and stores won't buy watches. Collecting 10 unlocks Move Time Forward, 20 unlocks Pause Time of Day.";
+const R=[
+// ===== EASY CASH: hidden money & safes =====
+["jason","cash","Jason's house safe","Key Lento","Cash",365,712,"a","Go upstairs in Jason's house and open the safe.","From the start","None"],
+["bobcat","cash","Bobcat Key beach cash","Bobcat Key","~$1,218",0,0,"n","Search the beach and the woods around it.","From the start","None"],
+["threesheets","cash","Three Sheets Liquor parrot stash","Key Lento","~$2,000–2,300",373,720,"a","Go round the back over the broken fence into the exotic-animal yard, deal with the guards and talk to the red parrot. It points to a wall vent by the generator (~$1,300) and a small safe.","After Shirley's rum errand (Chapter 1)","A few armed guards"],
+["storage","cash","Industrial storage building","South of Hamlet","Cash + bundles (amount varies)",352,622,"a","Drive the road south of Hamlet and follow the screaming. Cash on the table, bundles in the yellow toolbox.","Free roam","Low"],
+["stilt","cash","Ocean stilt house","Offshore near Corsair Key","Floorboard stash + cash on bodies",0,0,"n","Reach it by boat or Jet Ski. Use Focus to find the loose floorboard under the window.","Free roam","Little: the gang inside is already dead"],
+["crablab","cash","Pelican Valley Crab Lab","Pelican Valley swamp","~$11,000 (≈$1k safe + ≈$10k marked bills)",336,650,"a","Boat in. Turn on the power behind the main building, log in to the computer, then use the research notes to work out the safe. The big stash bag is in the boathouse.","Free roam","None reported","Computer password=CLEAVES;Safe=0072;Boathouse door=0212"],
+["warehouse","cash","South Vice-Dale warehouse (Apollo Aggregates)","Red warehouse by Hamlet","~$13,000 + a card worth ~$6,000",392,602,"a","Bash open the side door. Take the stash bag, cash register and office safe (it also holds the Leroy Rook card to pawn). Bring a car with trunk space.","Free roam","Guides disagree: some find it already cleared, others meet guards and police",null,1],
+["russo","cash","President Russo's bunker desk safe","Sharktooth Island","Safe contents (not published)",0,0,"n","Work through the bunker investigation to get inside, then open the desk safe.","Bunker investigation","—","Desk safe=2975;Bunker keypad (one guide)=010317",1],
+// ===== EASY CASH: ATMs =====
+["atm","cash","Towable ATMs (127 of 227)","All over Leonida","Marked bills (varies)",0,0,"n","Outdoor wall ATMs only. With a winch vehicle, towable ones show as green ATM icons on your map. Rip it out, break it open (drag it or use a sticky bomb), then sell the marked bills to Yasmani.","Chapter 3. Get the Dye Pack Jammer from Credit Check first","Wanted level"],
+["atmjobs","cash","Yasmani's ATM Jobs (3 tipped ATMs)","Tips from Yasmani","~$30,000–40,000 for all three",0,0,"n","Yasmani tips you off to three ATMs, each with 24 in-game hours to reach it. He has a winch truck behind his shop in Little Cuba.","Chapter 3","Wanted level"],
+// ===== EASY CASH: banks =====
+["b1","cash","Lombank Downtown (vault)","Downtown, Vice City","$135,000–205,000",448,462,"r","Vault opens only while the armoured security van delivers. Follow it in, then hold the vault failsafe.","Chapter 4 optional job; small-bank part after Credit Check","High"],
+["b2","cash","Lombank Ocean Beach (vault)","Ocean Beach, Vice City","$135,000–205,000",540,430,"r","Vault opens only while the security van delivers.","Chapter 4","High"],
+["b3","cash","Fleeca VCIA (vault)","Vice City airport","$100,000–150,000",356,492,"a","Vault opens only while the security van delivers.","Chapter 4","High"],
+["b4","cash","Fleeca Downtown (vault)","Downtown, Vice City","$100,000–150,000",452,468,"r","Vault opens only while the security van delivers.","Chapter 4","High"],
+["b5","cash","Shorefront Ocean Beach (vault)","Ocean Beach, Vice City","$95,000–140,000",542,438,"r","Vault opens only while the security van delivers.","Chapter 4","High"],
+["b6","cash","Fleeca Ocean Beach (vault)","Ocean Beach, Vice City","$75,000–135,000",538,446,"r","Vault opens only while the security van delivers.","Chapter 4","High"],
+["b7","cash","Lombank Ocean Beach (second vault)","Ocean Beach, Vice City","$75,000–135,000",544,452,"r","Vault opens only while the security van delivers.","Chapter 4","High"],
+["b8","cash","Fleeca Tequesta (vault)","Tequesta, Vice City","$65,000–110,000",440,492,"r","Vault opens only while the security van delivers.","Chapter 4","High"],
+["b9","cash","Lombank Bayside","Bayside, Vice City","$15,000–45,000",460,446,"r","Small bank: cash drawer and safe.","After Credit Check (Chapter 3)","Medium"],
+["b10","cash","Lombank Ocean Beach (small)","Ocean Beach, Vice City","$15,000–45,000",536,425,"r","Small bank: cash drawer and safe.","After Credit Check","Medium"],
+["b11","cash","Druthers State Bank","Leonard County","$15,000–45,000",452,322,"a","Small bank: cash drawer and safe.","After Credit Check","Medium"],
+["b12","cash","Gibson Brothers Bank","Capri","$10,000–30,000",208,458,"a","Small bank: cash drawer and safe.","After Credit Check","Medium"],
+["b13","cash","Fleeca Washington Beach","Washington Beach, Vice City","$10,000–30,000",536,468,"r","Small bank: cash drawer and safe.","After Credit Check","Medium"],
+["b14","cash","Fleeca Key Lento","Key Lento","$5,000–20,000",358,724,"a","Small bank: cash drawer and safe.","After Credit Check","Low"],
+["b15","cash","Shorefront Watson Bay","Watson Bay","$5,000–20,000",288,606,"a","Small bank: cash drawer and safe.","After Credit Check","Low"],
+["b16","cash","Lombank Peacock Bay","Peacock Bay, Vice City","$5,000–20,000",458,482,"r","Small bank: cash drawer and safe.","After Credit Check","Low"],
+["b17","cash","Fleeca Peacock Bay","Peacock Bay, Vice City","$5,000–20,000",462,486,"r","Small bank: cash drawer and safe.","After Credit Check","Low"],
+["b18","cash","Shorefront Rockridge","Rockridge, Vice City","$5,000–20,000",420,408,"r","Small bank: cash drawer and safe.","After Credit Check","Low"],
+["b19","cash","Shorefront Downtown","Downtown, Vice City","$5,000–15,000",446,456,"r","Small bank: cash drawer and safe.","After Credit Check","Low"],
+["b20","cash","Fleeca Ocean Beach (small)","Ocean Beach, Vice City","$5,000–15,000",541,420,"r","Small bank: cash drawer and safe.","After Credit Check","Low"],
+["b21","cash","Shorefront Ocean Beach (small)","Ocean Beach, Vice City","$5,000–15,000",535,434,"r","Small bank: cash drawer and safe.","After Credit Check","Low"],
+["b22","cash","Shorefront Ambrosia","Ambrosia","$5,000–15,000",362,318,"a","Small bank: cash drawer and safe.","After Credit Check","Low"],
+// ===== EASY CASH: jewellery stores =====
+["j1","cash","The Siren's Chest (jeweller)","Key Lento","$1,000–10,000",352,724,"a","Near the south-west entrance to town. Smash the cases and empty the back-room safe.","After Yasmani's Jewelry Jobs (Chapter 3)","Low security"],
+["j2","cash","Victoria Lee Jeweler","Capri","$9,000–20,000",203,462,"a","Smash the cases and empty the back-room safe.","Chapter 3","Medium"],
+["j3","cash","Donovan Banks & Co.","Peacock Bay, Vice City","$14,000–25,000",456,478,"r","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j4","cash","Plush","Tequesta, Vice City","$9,000–20,000",436,488,"r","Smash the cases and empty the back-room safe.","Chapter 3","Medium"],
+["j5","cash","Icegem Diamonds & Watches","Downtown, Vice City","$14,000–25,000",450,458,"r","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j6","cash","Richardson Jewelry & Diamonds","Downtown, Vice City","$4,500–12,000",454,464,"r","Smash the cases and empty the back-room safe.","Chapter 3","Medium"],
+["j7","cash","All That Glitters","Downtown / Shoreline, Vice City","$9,000–20,000",458,458,"r","Smash the cases and empty the back-room safe.","Chapter 3","Medium"],
+["j8","cash","Peacock","Downtown / Shoreline, Vice City","$9,000–20,000",458,466,"r","Smash the cases and empty the back-room safe.","Chapter 3","Medium"],
+["j9","cash","The Jewelry Place","Balsero, Vice City","$1,000–10,000",394,444,"r","Smash the cases and empty the back-room safe.","Chapter 3","Low security"],
+["j10","cash","Crown Jewels","Balsero, Vice City","$1,000–10,000",398,450,"r","Smash the cases and empty the back-room safe.","Chapter 3","Low security"],
+["j11","cash","Blanc & Giroux","Decor District, Vice City","$14,000–25,000",440,424,"r","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j12","cash","Roval Jewelry","Decor District, Vice City","$14,000–25,000",444,428,"r","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j13","cash","Covgari","Decor District, Vice City","$14,000–25,000",436,428,"r","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j14","cash","Akoya Jewelers","Ocean Beach, Vice City","$14,000–25,000",542,426,"r","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j15","cash","Marshal's","Washington Beach, Vice City","$9,000–20,000",540,472,"r","Smash the cases and empty the back-room safe.","Chapter 3","Medium"],
+["j16","cash","Rococo Rich","Ocean Beach, Vice City","$14,000–25,000",538,438,"r","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j17","cash","Legendary Custom Jewelry","Ocean Beach, Vice City","$14,000–25,000",544,442,"r","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j18","cash","Brilliant Cuts","Belville","$9,000–20,000",420,346,"a","Smash the cases and empty the back-room safe.","Chapter 3","Medium"],
+["j19","cash","Skala","Waning Sands","$14,000–25,000",478,272,"a","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+["j20","cash","Kowalski","Waning Sands","$14,000–25,000",484,276,"a","Smash the cases and empty the back-room safe.","Chapter 3","High"],
+// ===== EASY CASH: pawn shop robberies (some also buy collectibles) =====
+["p1","cash","Timeless Peculiars (pawn)","Watson Bay","$4,500–12,000",294,603,"a","Smash 'n' grab the counters and safe.","Free roam","Medium"],
+["p2","cash","Hamlet Pawn","Hamlet, near Boone Speedway","$4,500–12,000",360,596,"a","Smash 'n' grab. Also buys collectibles (cards, doubloons, meteorites) at the counter.","Free roam","Medium"],
+["p3","cash","Joyeria Empenos (pawn)","Southside, Vice City","$4,500–12,000",428,506,"r","Smash 'n' grab the counters and safe.","Free roam","Medium"],
+["p4","cash","Ernesto's Pawn","Southside, Vice City","$4,500–12,000",432,510,"r","Smash 'n' grab the counters and safe.","Free roam","Medium"],
+["p5","cash","Pawn City","Salton, Vice City","$1,000–10,000",400,420,"r","Smash 'n' grab the counters and safe.","Free roam","Low"],
+["p6","cash","Fast Cash (pawn)","Little Cuba, Vice City","$1,000–10,000",410,468,"r","Smash 'n' grab the counters and safe.","Free roam","Low"],
+["p7","cash","Dorado Pawn Shop","Rockridge, Vice City","$4,500–12,000",416,404,"r","Smash 'n' grab. Rockridge has three pawn shops close together.","Free roam","Medium"],
+["p8","cash","White Sands Jewelry Pawn","Rockridge, Vice City","$4,500–12,000",422,402,"r","Smash 'n' grab the counters and safe.","Free roam","Medium"],
+["p9","cash","Down Town Pawn","Crosstown / Rockridge, Vice City","$1,000–10,000",424,414,"r","Smash 'n' grab the counters and safe.","Free roam","Low"],
+["p10","cash","Vice City Pawn","Crosstown, near La Perle","$4,500–12,000",430,436,"r","Smash 'n' grab. Also buys collectibles at the counter.","Free roam","Medium"],
+["p11","cash","Pawn Stash","La Perle, Vice City","$4,500–12,000",436,420,"r","Smash 'n' grab. Also buys collectibles at the counter.","Free roam","Medium"],
+["p12","cash","Casa de Empeño (pawn)","Ocean Beach, Vice City","$4,500–12,000",539,432,"r","Smash 'n' grab the counters and safe.","Free roam","Medium"],
+["p13","cash","Buck's Jewelry & Pawn","Port Gellhorn","$1,000–10,000",192,322,"a","Smash 'n' grab. Also buys collectibles. It's just south of Avery Pawn.","Free roam","Low"],
+["p14","cash","Avery Pawn","Port Gellhorn","$1,000–10,000",192,314,"a","Smash 'n' grab. Also buys collectibles (cards, doubloons, meteorites).","Free roam","Low"],
+["p15","cash","Florence & Co. (pawn)","Ambrosia","$4,500–12,000",356,312,"a","Smash 'n' grab the counters and safe.","Free roam","Medium"],
+
+// ===== DRUGS: fences & selling =====
+["f1","drugs","Brian's Lockup (fence)","Southern tip of Key Lento","Buys drugs, jewellery, marked bills (very low rates)",350,738,"a","Leave goods in the lockup; cash arrives in your mailbox the next day.","Chapter 1 only (Lab Fees)","—","Door=7700"],
+["f2","drugs","Donnie's Trailer (fence)","North Key Lento, opposite Nifty Threads","Drugs: low · jewellery, bills: very low",386,700,"a","Use the drop box at his trailer.","Chapter 1 only","—"],
+["f3","drugs","Dunk's Trailer (fence)","Port Gellhorn, southern Kelly County","Drugs, jewellery: low · bills: very low",205,350,"a","Leave goods in his car trunk. Can go off the map for stretches.","Chapter 2 (Slam Dunk)","—"],
+["f4","drugs","Tyrone (fence)","La Perle, Vice City","Drugs: HIGH · jewellery, bills: medium",434,418,"r","Sell in person; pays on the spot. Best buyer for drugs.","Chapter 3","—"],
+["f5","drugs","Yasmani (fence)","Little Cuba, Vice City","Jewellery, bills: HIGH · drugs: medium",412,462,"r","Sell in person; pays on the spot. Best buyer for jewellery and marked bills.","Chapter 3 (Boobie Time)","—"],
+// ===== DRUGS: hideouts & stash houses =====
+["h1","drugs","Brooks Boatworks (Kolt hideout)","Port Gellhorn","Hideout safe",176,306,"a","Do this one first: a wall map in the office shows the codes for Kingpin Bowling and La Cascara too.","Chapter 2","Armed gang","Safe=6823"],
+["h2","drugs","Kingpin Bowling (Kolt hideout)","Port Gellhorn","Hideout safe",198,328,"a","Clear the hideout and open the safe. Type the leading zero.","Chapter 2","Armed gang","Safe=0300"],
+["h3","drugs","La Cascara Motel (Kolt hideout)","Port Gellhorn","Hideout safe",186,336,"a","Clear the hideout and open the safe.","Chapter 2","Armed gang","Safe=6969"],
+["h4","drugs","Port Gellhorn stash house","North Port Gellhorn","~$2,900 (safe ~$1,489, vent $1,000, table)",196,292,"a","If police are there, wait for them to leave and use the back door. If the gang is home, hop the back fence past the pool. Shoot the vent; bags of pills when the gang is home.","Chapter 2","Medium security","Safe=No code: find the weak point with a screwdriver"],
+["h5","drugs","Manatee Motel (Kingfishers)","Pelican Valley, south of Hamlet","$1,000+ safe + vent + ~$640 cocaine",362,640,"a","Clear the gang (or deal with a tiger; it varies), open the safe and check the wall vent and the next room.","Free roam","Gang, maybe a tiger"],
+["h6","drugs","Kingfisher compound","Grassrivers","Drugs + valuables",270,590,"a","Approach by boat, clear the guards and search the waterside buildings.","After Donnie's tip-off","High"],
+["h7","drugs","Nova Auto Junkyard","Hamlet","Safe",372,590,"a","Clear the yard and open the safe.","Free roam","Guarded","Safe=7777"],
+["h8","drugs","Watson Bay Safehouse","Watson Bay","Safe + a car in the garage",292,610,"a","La Polilla Negra safehouse. A luxury watch is on the desk by the monitors and a Black Moth Kamacho is in the garage.","Free roam","Guarded","Safe=1819"],
+["h9","drugs","Palmer Fishing Warehouse","Bobcat Key","Safe + a luxury watch",0,0,"n","Watch on a table upstairs. If the code fails, use the number on the ground-floor computer.","Free roam","Guarded","Safe=1886"],
+["h10","drugs","Farm Fix Meth Lab","Near Belville","Safe",410,358,"a","Illegal operation. Clear it and open the safe.","Free roam","Guarded","Safe=2121"],
+["h11","drugs","Abandoned Laundromat","Near Belville","Safe",428,354,"a","Illegal operation. Five-digit code.","Free roam","Guarded","Safe=62412"],
+["h12","drugs","Janjak's Garage","La Perle, Vice City","Safe",438,416,"r","Gang hideout.","Free roam","Guarded","Safe=4444"],
+["h13","drugs","Illegal Sneaker Trade","La Perle, Vice City","Safe",432,422,"r","Illegal operation.","Free roam","Guarded","Safe=4124"],
+["h14","drugs","Casa Guardia","Little Cuba, Vice City","Safe + a luxury watch",408,466,"r","Guardia Brothers hideout. A Crowex Ambassador watch is here.","Free roam","Guarded","Safe=1965"],
+["h15","drugs","Saber Shipping Facility","Balsero, Vice City","Safe (cash) + a luxury watch",392,440,"r","Watch on the upstairs office sideboard; the safe holds extra cash.","Free roam","Guarded","Safe=1122"],
+["h16","drugs","Saber Shipping Yard","Balsero, Vice City","Safe",388,446,"r","Gang hideout.","Free roam","Guarded","Safe=8046"],
+["h17","drugs","Leonida Carrier Warehouse","Balsero, Vice City","Safe + a luxury watch",396,438,"r","Watch in the garage office.","Free roam","Guarded","Safe=9256"],
+["h18","drugs","Black Eagle Warehouse","Balsero, Vice City","Safe",390,434,"r","Six-digit code.","Free roam","Guarded","Safe=031462"],
+["h19","drugs","Chatfield Storage & Logistics","Waxman Island, Vice City","Safe + a hypercar",490,470,"r","On Bowsprit St, with car thieves. The Purple Drank Emerus is here.","Free roam","Car thieves","Safe=5800"],
+["h20","drugs","Marbelle Hotel","Crosstown, Vice City","Safe + a luxury watch",428,442,"r","The watch is in the ground-floor safe; the code is on a roof note after the haunting.","Free roam","—","Safe=955214"],
+["h21","drugs","Biker Hideout","Outside Vice City","Safe",0,0,"n","Biker gang hideout.","Free roam","Guarded","Safe=1982"],
+["h22","drugs","Sunrise RV Park","Cottonmouth Lake","Safe",0,0,"n","Hideout safe.","Free roam","Guarded","Safe=6769"],
+["h23","drugs","Guarded House","Gloriana Key","Safe",0,0,"n","Clear the guards and open the safe.","Free roam","Guarded","Safe=4567"],
+// ===== DRUGS: hidden narcotics =====
+["n1","drugs","Plane crash sites","Grassrivers","~$1,000 in drugs per site",300,560,"a","Random: follow a plane trailing smoke, search under the wreck and the body nearby. Repeatable.","Random event","Rivals and police arrive fast"],
+["n2","drugs","Broken-down vehicle trunks","Any road","~$1,280 in drugs per bag",0,0,"n","Stop for a stranded driver and check the trunk. Repeatable. If they insist you leave, do.","Random event","Medium if you linger"],
+["n3","drugs","Lost Drugs stashes (×4)","Four search areas","Drugs",0,0,"n","Open Cal's text or follow the pink package markers. One is hidden up a tree.","Via Cal's text","Low"],
+// ===== DRUGS: Kitty Litter labs (Tyrone pays per lab) =====
+...[[1,"Salton","NW 16th St",398,416],[2,"Salton","NW 18th Ave",394,420],[3,"Balsero","NW 15th St",400,446],[4,"Rockridge","NW 10th Ave",418,400],[5,"Crosstown","",426,438],[6,"Crosstown","",432,444],[7,"Rockridge","",424,404],[8,"Crosstown","",430,448],[9,"Stockyard (by Decor District)","",428,428],[10,"Balsero","NW 22nd Place",386,452],[11,"La Perle","",440,414],[12,"La Perle","",436,412],[13,"Tequesta","SW 19th St",436,494],[14,"Little Cuba","NW 3rd St",414,470],[15,"Tequesta","SW 4th Ave",442,496],[16,"Crosstown","",434,436],[17,"Rockridge","",420,398],[18,"Tequesta","El Joven Blvd",440,500],[19,"Crosstown","",424,444],[20,"Rockridge / Salton","",414,410]]
+ .map(([n,a,st,x,y])=>["kl"+n,"drugs","Kitty Litter lab #"+n,a+", Vice City"+(st?" ("+st+")":""),"Cash from Tyrone per lab",x,y,"r","Find the lab inside Tyrone's purple search area and destroy the equipment.","Chapter 3 (after Here, Kitty Kitty)","Guarded"]),
+
+// ===== LUXURY WATCHES (34) =====
+...[
+ ["Crowex Octane 'Orca'","Kingpin Bowling, Port Gellhorn","Office area of the gang hideout.",199,325,"a","Chapter 2","Safe=0300 (hideout safe)"],
+ ["Crowex Octane 'Elite'","Palmer Fishing Warehouse, Bobcat Key","On a table upstairs.",0,0,"n","Free roam"],
+ ["Crowex Octane 'Plutus'","Vice City (building disputed)","Top-floor apartment.",0,0,"n","Free roam",null,1],
+ ["Crowex Octane 'Midas'","Leonida Carrier Warehouse, Balsero","In the garage office.",397,436,"r","Free roam"],
+ ["Crowex Octane 'Kaleidoscope'","Casanova Island","Northern waterfront mansion, upstairs bedroom.",0,0,"n","Free roam"],
+ ["Crowex Ambassador","Casa Guardia, Little Cuba","Guides differ: in the safe, or one floor above it.",409,464,"r","Free roam","Safe=1965",1],
+ ["Crowex Ambassador","Terminal E, Port Vice City","In a storage room.",484,482,"r","Free roam"],
+ ["Crowex Ambassador","Neptune Circle, Vespucci Island","Upstairs bedroom of the villa.",502,430,"r","Free roam"],
+ ["Crowex Ambassador","Coconut Cove Court, Capri","Inside the mansion.",198,456,"a","Free roam"],
+ ["Crowex Ambassador 'Breakfast'","Marbelle Hotel, Crosstown","Ground-floor safe. The code is on a roof note after the haunting.",429,440,"r","Free roam","Safe=955214"],
+ ["Crowex Ambassador 'Sprunk'","Lake Tallaloko","Lakeside cabin, upstairs bedroom.",0,0,"n","Free roam"],
+ ["Crowex Submerge","Balsero (building disputed)","Inside a Domestobot: with no weapon out, aim at it and press the interact button.",0,0,"n","Free roam",null,1],
+ ["Crowex Submerge 'Ratface'","Luxx Artemis Heights, Ocean Beach","On the penthouse terrace.",543,428,"r","Free roam"],
+ ["B&G Ark Royal Quantum","La Polilla Negra safehouse, Watson Bay","Desk by the security monitors.",291,612,"a","Free roam"],
+ ["B&G Ark Royal Quantum","Delamore Drive, Leaf Links","In the mansion garage.",500,372,"a","Free roam"],
+ ["B&G Ark Royal Quantum","Disputed (Key Lento, Manatee's Rest or Ambrosia)","In the safe of a resident playing a VR game; they must be home.",0,0,"n","Free roam",null,1],
+ ["B&G Ark Royal Ashore","Capsized yacht, Belpoint","In the yacht's safe.",0,0,"n","Free roam","Safe=731997"],
+ ["B&G Ark Royal Ashore","Mamey Circle, Waning Sands","Inside the house.",482,266,"a","Free roam"],
+ ["B&G Ark Royal Ashore","Coconut Cove Court, Capri","Bedroom of the waterfront villa.",200,452,"a","Free roam"],
+ ["B&G Ark Royal Ashore","Saber Shipping Facility, Balsero","Sideboard in the upstairs office (the 1122 safe only has cash).",393,441,"r","Free roam"],
+ ["B&G Ark Royal Ashore (black ceramic)","VCIA airport","In the Lost and Found room.",352,488,"a","Free roam"],
+ ["B&G Ark Royal Ashore","Southside Trap House","In the kitchen.",430,508,"r","Free roam"],
+ ["B&G Ark Royal Ashore Chrono","Capri (one guide: Ravella Drive)","Villa bedroom.",206,454,"a","Free roam",null,1],
+ ["B&G Ark Royal Ashore Chrono","Neptune Circle, Vespucci Island","Same villa as the Ambassador, upstairs bedroom.",504,432,"r","Free roam"],
+ ["B&G Ark Royal Ashore (beach camp)","Dalton Island","Morning random event: walk the beach and follow the barking dog.",0,0,"n","Random event"],
+ ["Novak Laurent Alcazar","Dolphin Drive party house, Key Lento","Up the outside stairs, first bedroom on the left, table by the window.",378,712,"a","Free roam"],
+ ["Novak Laurent Argonaut","Clovis Way, Capri","In a house bedroom.",210,456,"a","Free roam"],
+ ["Novak Laurent Argonaut","Augie's Accounting Solutions, Rockridge","In the office safe (code not published).",418,406,"r","Free roam"],
+ ["Novak Laurent Argonaut","Kamar Devon Community Center, Southside","In the south room.",434,504,"r","Free roam"],
+ ["Novak Laurent Argonaut","Catalan Key","Waterfront mansion: climb onto the roof and drop to the balcony.",0,0,"n","Free roam"],
+ ["Novak Laurent Haute Grandeur","Condatis building, Ocean Beach","On the roof terrace.",540,422,"r","Free roam"],
+ ["Novak Laurent Haute Grandeur","Little Cuba, by Farmacia Tu Salud","In the apartment.",406,470,"r","Free roam"],
+ ["Novak Laurent Haute Grandeur","Millport docks","Yellow SCOOP container on top of the stack. Needs the cutter and a telehandler-and-truck climb.",422,202,"a","Cutter (Chapter 3)"],
+ ["Novak Laurent Haute Grandeur","Ocean Beach / Vice Beach","Reward for covering for Gene in his random event.",0,0,"n","Random event"]
+].map(([n,pl,how,x,y,acc,un,code,u],i)=>["w"+(i+1),"watch",n,pl,"Not sellable (wearable)",x,y,acc,how,un,"—",code||null,u]),
+
+// ===== CARS: buyers & requests =====
+["v1","car","Moses Watkins Auto Parts (car buyer)","Port Gellhorn","Pays cash for untracked stolen cars",180,328,"a","Drive a stolen car without a tracker straight in. Scan cars with WAiNK first to check for trackers.","Chapter 2","—"],
+["v2","car","Randy, Leonida Auto World (car buyer)","Balsero, Vice City","Pays the car's WAiNK value minus damage, plus a clean bonus",392,452,"r","Deliver high-end cars from his wish list in good condition. He raises his daily budget as you go.","Chapter 3 (Clonin' Keys, Makin' GS)","—"],
+["v3","car","Randy's Wish List cars","Mostly Ocean Beach, Starfish Island, Capri, Rialto Islands","Paid per car by Randy",0,0,"n","Randy marks some cars on your map and sends photos to your gallery; others must be hunted. Most spawn around Ocean Beach.","Chapter 3","Advanced trackers on some"],
+// ===== CARS: rare / hidden garage / unique =====
+["c1","car","Truffade Thrax (Andrew Node's)","Starfish Island, Vice City","Fastest car (~$70k to register)",506,452,"r","In Andrew Node's mansion garage.","Complete the No Flusher collection","—"],
+["c2","car","Truffade Thrax","Trailer south of Boone Speedway, Hamlet","Hypercar",366,612,"a","Inside a trailer south of the speedway.","Free roam","Low"],
+["c3","car","Progen Royal Ruby Emerus","Vespucci / Rialto Islands","Hypercar, no tracker",500,428,"r","Guarded mansion garage. Called the best-value find.","Robbery card","Guards"],
+["c4","car","Progen Purple Drank Emerus","Waxman Island (Chatfield Storage)","Hypercar, no tracker",491,473,"r","Container yard on Bowsprit St with car thieves.","Free roam","Car thieves"],
+["c5","car","Progen Black Widow Emerus","Port Vice City","Hypercar",484,478,"r","Yellow SCOOP container, north-east corner of the port.","Cutter (Chapter 3)","Security guards"],
+["c6","car","Progen Honeycomb Emerus","Crosstown, Vice City","Hypercar",430,444,"r","Dolos Exotic Car Rental, opposite the hospital.","Key Cloner (Chapter 3)","Low with the tool"],
+["c7","car","Progen Seaspray Emerus","Capri, north-west shore","Hypercar",198,448,"a","Waterside garage.","Key Cloner","Low with the tool"],
+["c8","car","Pegassi Dante's Vitello","Starfish Island, off Sabal Cir","Rare car",509,456,"r","Dante Fresh's mansion garage. Easiest from the water.","Key Cloner","Mansion security"],
+["c9","car","Pfister Class Act Comet","Starfish Island","Rare car",502,447,"r","First house on the left after the bridge.","Free roam","Low"],
+["c10","car","Annis '90 Elegy","West Starfish Island","Rare car",500,456,"r","West side of the island.","Key Cloner, alarmed","Alarm"],
+["c11","car","Grotti Dolce Vita RSX","Rialto Islands","Rare car",497,424,"r","Villa garage.","Key Cloner (Chapter 3)","Low with the tool"],
+["c12","car","Pegassi Lustrous Toros","Off Rialto Causeway","Rare SUV",492,430,"r","House garage.","Key Cloner","Low with the tool"],
+["c13","car","Maibatsu '97 Penumbra FF","Vespucci Island","Rare car",504,434,"r","House garage.","Locked, alarmed","Alarm"],
+["c14","car","Piccia Dragon Gate Furia","Y Hotel, Vice Beach","Supercar",540,442,"r","At the valet drop-off.","From Chapter 4","Low"],
+["c15","car","Canis Gunrunner Kamacho","Balsero, Vice City","Rare truck",396,448,"r","In a warehouse with arms dealers.","Free roam","Armed dealers"],
+["c16","car","Benefactor Nightlight Schafter","North of Little Cuba","Rare car",410,456,"r","Overgrown yard.","Unlocked","Low"],
+["c17","car","Granforma Tsunami Zorrusso","Peacock Estates, Hamlet","Rare car",346,592,"a","Home garage off Gable Dr.","Key Cloner","Someone's garage"],
+["c18","car","Albany Teniente Manana","Nova Auto Junkyard, Hamlet","Rare car",373,592,"a","In the junkyard.","Unlocked","Low"],
+["c19","car","Imponte Turbo Ruiner","Key Lento","Rare car",376,716,"a","In a yard (or a driveway near Seagull Ln).","Locked, alarmed","Alarm"],
+["c20","car","Grotti Status RSX","Gellhorn International Raceway","Rare car",214,330,"a","On a recovery truck. Start the truck and drive off: no Key Cloner needed.","Free roam","Low"],
+["c21","car","Vapid Truth & Justice Caracara","June Import & Export, Port Gellhorn","Rare truck",188,320,"a","Parked at the business.","Unlocked","Low"],
+["c22","car","Vapid Smuggler Caracara","Brooks Boatworks, Port Gellhorn","Rare truck",174,304,"a","At the boatworks.","Unlocked","Low"],
+["c23","car","Vapid Firebug Dominator","Abandoned hotel, Port Gellhorn","Rare car",202,324,"a","In the hotel bay by a dumpster.","Locked, alarmed","Alarm"],
+["c24","car","Annis Drifter Elegy","Gellhorn Dragway, Kelly County","Rare car",226,342,"a","In a roll-up garage.","Locked, alarmed","Alarm"],
+["c25","car","Pegassi Gold Rope Infernus","Reservoir St, Ambrosia","Rare car",354,322,"a","Under a carport at the bend by the canal.","Key Cloner","Low with the tool"],
+["c26","car","Bravado Copperheads Gauntlet","Off Reservoir St, Ambrosia","Muscle car",360,324,"a","Home garage.","Locked, no alarm","Low"],
+["c27","car","Bravado Devil's Rope Gauntlet","Biker workshop, Ambrosia","Muscle car (~$8,500 to register)",368,308,"a","Inside the biker workshop near Allied Crystal.","Final Chapter","Gang hideout"],
+["c28","car","Classique Rampant Stallion","Waning Sands","Rare car",486,270,"a","In a garage.","Free roam","Low"],
+["c29","car","Vapid Brimstone Golfer","Leaf Links","Rare car",504,376,"a","In a garage.","Free roam","Low"],
+["c30","car","Albany Verdant Buccaneer","Millport","Rare car",418,206,"a","At the M7 weed operation.","Free roam","Guarded"],
+["c31","car","Canis Black Moth Kamacho","Watson Bay Safehouse","Rare truck",294,612,"a","In the safehouse garage.","Unlocked","Guarded"],
+["c32","car","Hauners P-996 Lazer (jet)","Mile Zero Air Station","Unique military jet",186,760,"a","At the air station.","Free roam","Military base"],
+// ===== CARS: SCOOP containers with free vehicles (need the cutter from Meet the Heders, Ch.3) =====
+["s1","car","SCOOP: Annis Pixel Elegy","Capri construction yard","Free car",212,466,"a","Toilets and cement bags block the doors: clear them with the bulldozer.","Cutter (Chapter 3)","Low"],
+["s2","car","SCOOP: Benefactor Lagoon Schafter","Vice Beach baseball field","Free car",536,456,"r","No obstacles.","Cutter (Chapter 3)","None"],
+["s3","car","SCOOP: Burning Cypher","Just outside Port Gellhorn","Free car",226,300,"a","No obstacles.","Cutter (Chapter 3)","None"],
+["s4","car","SCOOP: Royal Sanchez (dirt bike)","Grassrivers train yard, North Mariana","Free bike",268,540,"a","No obstacles.","Cutter (Chapter 3)","None"],
+["s5","car","SCOOP: Declasse Caliente Picador","Grassrivers train yard, North Mariana","Free car",274,546,"a","Bottom of a boxed-in stack: move containers with the bulldozer.","Cutter (Chapter 3)","None"],
+["s6","car","SCOOP: Albany Cuban Hermes","Draper Island docks","Free classic car",150,262,"a","A red container blocks it: move it with the telehandler.","Cutter (Chapter 3)","Dock workers"],
+["s7","car","SCOOP: Bravado Bullion Gauntlet","Millport docks","Free car",424,198,"a","Cargo blocks it: move it with the telehandler.","Cutter (Chapter 3)","Guards"],
+["s8","car","SCOOP: Western Obsidian Sovereign (bike)","Draper Island industrial yard","Free bike",158,268,"a","On top of a stack: climb the pipes and container roofs.","Cutter (Chapter 3)","None"],
+["s9","car","SCOOP: Sandblasted Cliffhanger (bike)","Cement works by the silos, North Mariana","Free bike",292,526,"r","On top of a stack: climb and jump across.","Cutter (Chapter 3)","None"],
+["s10","car","SCOOP: Oubliette Coquette","La Perle back lot","Free classic car",438,418,"r","No obstacles.","Cutter (Chapter 3)","None"],
+["s11","car","SCOOP: Flipside Enduro (dirt bike)","South-west Lummox County, east of Grayson","Free bike",262,198,"a","No obstacles.","Cutter (Chapter 3)","None"],
+["s12","car","SCOOP: Muckspreader Bandito (buggy)","Hamlet junkyard near Boone Speedway","Free buggy",368,600,"a","A forklift blocks the doors: reverse it clear.","Cutter (Chapter 3)","None"],
+["s13","car","SCOOP: Donk Verus (quad)","Canal junkyard near Rockridge","Free quad",416,410,"r","No obstacles.","Cutter (Chapter 3)","None"],
+["s14","car","SCOOP: Monster Futo","Overgrown yard, Port Gellhorn","Free car",196,300,"a","No obstacles.","Cutter (Chapter 3)","None"],
+["s15","car","SCOOP: Chrome Street Blazer (quad)","Dirt work yard east of Port Gellhorn","Free quad",236,318,"a","No obstacles.","Cutter (Chapter 3)","None"],
+["s16","car","SCOOP: Smokescreen Carbon RS (bike)","Construction site east of Port Gellhorn","Free bike",242,332,"a","Concrete pipes may block it: move them with the bulldozer.","Cutter (Chapter 3)","Workers"],
+
+// ===== COLLECTIBLES =====
+["k1","coll","Kenton, Island Dreams Boat Charters (buyer)","Key Lento","Buys doubloons, meteorites and shipwreck treasure",360,716,"a","Sell your dive finds, doubloons and meteorites here. Pawn shops that buy collectibles also take cards, doubloons and meteorites.","After Island Dreams","—"],
+["k2","coll","Gold doubloons ×10","Nuestra Señora del Ocio wreck, off Key Lento","Sell to Kenton or a pawn shop",338,748,"a","Dive the wreck and collect all ten.","Free roam","Sharks"],
+["k3","coll","Kenton's treasure dive sites (7)","Leonida Keys (purple chest icons)","~$2,600 per hunt + gold coins",300,744,"r","Follow the purple chest markers, scan the seabed and dig with the metal detector. One site, Nuestra Señora de la Noche, has seven finds. Get a recovery permit first.","Kenton's scuba gear and scanner","Sharks; authorities without a permit"],
+["k4","coll","Leroy Rook collectible card","South Vice-Dale warehouse safe","~$6,000 at a pawn shop",394,606,"a","In the office safe of the Apollo Aggregates warehouse.","Free roam","See the warehouse entry"],
+["k5","coll","Key Lento radio tower cards (×2)","Key Lento, near Jason's house","Collectible cards",368,704,"a","One in the control room, one in a yellow box on the upper balcony.","From the start","None, just a climb"],
+["k6","coll","Cottonmouth Lake trailer card","Cottonmouth Lake","Collectible card",0,0,"n","In the trailer safe.","Free roam","—","Safe=44017"],
+["k7","coll","Meteorite crater","Mount Kalaga National Park","$50 per meteorite",312,205,"a","A smoking crater with fragments. They glow pink and purple at night, so go after dark.","Free roam","None"],
+["k8","coll","Meteorites at Selkie Hole (×5)","Emerald Springs","5 × $50",0,0,"n","Five fragments along the flooded cave route.","Free roam","Diving"],
+["k9","coll","Meteorite by the carcass","Abismo Key","$50",0,0,"n","Near the strange carcass at the south end of the island, directly south of the blimp.","Free roam","None"],
+["k10","coll","Meteorite chunk","Belville, Leonard County","$50",418,342,"a","Reported by one map; position still being verified.","Free roam","None",null,1],
+["k11","coll","Meteorite chunk","East Lummox County","$50",360,182,"r","Reported by one map; position still being verified.","Free roam","None",null,1],
+["k12","coll","Collectible cards (480 in 18 sets)","All over Leonida","Rare cards sell at pawn shops",0,0,"n","On shelves, fridges, corkboards, washing machines, yellow phone boxes and toolboxes; some are in safes. Exact spots for all 480 aren't published yet.","—","—"],
+["k13","coll","Cocaine Flamingos (125) — GTA 6's hidden packages","All over Leonida","Inflatable Flamingo cheat after 50",0,0,"n","Shoot or kick the pink lawn flamingos. Yellow-and-black beaks are just decoration. Exact spots aren't published yet.","—","—"],
+["k14","coll","Magazines, books & comics (27 + 7 Book Swaps)","Shops, bars, homes","Lore and hunting/fishing tips",0,0,"n","Store racks, bars, homes and Book Swap boxes. Read them to count.","—","—"],
+["k15","coll","Underwater discoveries (33)","Mostly around Mariana County","Counts toward 100%",0,0,"n","Swim close to seabed wrecks; 29 of the 33 are around Mariana County.","—","Sharks"],
+["sc1","coll","SCOOP container: $3,000","Vice City, near Port Vice City","$3,000",480,482,"r","One community map lists a container worth $3,000 here, close to the Black Widow Emerus container. Look for the yellow SCOOP container and cut the padlock.","Cutter (Chapter 3)","Varies",null,1],
+["sc2","drugs","SCOOP container: 3 bricks of cocaine","Vice City, near Port Vice City","3 bricks of cocaine",487,487,"r","Listed next to the $3,000 container. Cut the padlock and take the bricks; sell them to a fence.","Cutter (Chapter 3)","Varies",null,1],
+["sc3","coll","SCOOP container: $330","Vice Beach","$330",538,452,"r","One community map lists a $330 container in Vice Beach, near the Sahara Arena loading bay.","Cutter (Chapter 3)","Varies",null,1],
+["sc4","coll","SCOOP container: cash","Hamlet","Cash (amount not listed)",368,596,"a","One community map lists a cash container in Hamlet. Several other SCOOP containers are nearby.","Cutter (Chapter 3)","Varies",null,1],
+["sc5","coll","SCOOP container: wallet","Salton, Vice City (near Tequesta)","Wallet (cash)",404,482,"r","Listed near El Joven Blvd and the Banner Hotel & Spa.","Cutter (Chapter 3)","Varies",null,1],
+["sc6","cash","SCOOP crate: jewellery (garage)","Salton, Vice City (near the VCIA gas station)","Jewellery",398,478,"r","A SCOOP crate inside a garage holding jewellery. Listed near a Kitty Litter lab trailer.","Cutter (Chapter 3)","Varies",null,1],
+["k16","coll","SCOOP containers (non-vehicle loot)","All over Leonida","Cash and loot (one had $612)",0,0,"n","Yellow SCOOP shipping containers. Cut the padlock with the cutter. The 17 with free vehicles are under Cars, and the ones guides list with loot have their own pins. One map counts 341 containers; contents vary.","Cutter (Meet the Heders, Chapter 3)","Varies"]
+];
+
+// pins were plotted on the 640×876 poster; convert to the enhanced 1086×1448 map via its grid
+const T=(x,y)=>[92+(x-42)*1.616,79+(y-60)*1.684];
+const S=R.map(a=>({id:a[0],cat:a[1],name:a[2],place:a[3],val:a[4],x:T(a[5],a[6])[0],y:T(a[5],a[6])[1],acc:a[7],how:a[8],unlock:a[9],risk:a[10],codes:a[11]?a[11].split(';').map(p=>p.split('=')):null,unc:!!a[12]}));
+const byId=Object.fromEntries(S.map(s=>[s.id,s]));
+// chapter an item becomes available (only where a guide says so; otherwise 1), and items that disappear later
+S.forEach(s=>{const u=s.unlock+' '+s.how;let c=1;const m=u.match(/Chapter (\d)/);if(m)c=+m[1];
+  if(/Final Chapter/.test(u))c=5;if(/Key Cloner|Cutter|Credit Check|Yasmani's Jewelry/i.test(s.unlock)&&c<3)c=3;
+  s.ch=c;s.until=/Chapter 1 only/.test(s.unlock)?1:9;});
+// payout as numbers (for sorting and the earnings estimate)
+S.forEach(s=>{const v=s.val;if(!/\$/.test(v)||/register|Not sellable/.test(v)&&!/~?\$[\d,]+(?!.*register)/.test(v.split('(')[0])){s.lo=s.hi=0;return;}
+  const head=v.split('(')[0].includes('$')?v.split('(')[0]:v;
+  const n=[...head.matchAll(/\$?([\d][\d,]*)/g)].map(x=>+x[1].replace(/,/g,'')).filter(x=>x>=10);
+  s.lo=n.length?Math.min(...n):0;s.hi=n.length?Math.max(...n):0;
+  if(/×/.test(head)){const k=head.match(/(\d+)\s*×\s*\$(\d+)/);if(k){s.lo=s.hi=k[1]*k[2];}}});
+// where to sell it: [best buyer id, other buyer ids], with a note
+const SELL={};
+const drugIds=['n1','n2','n3','h4','h5','h6','sc2'];
+const fenceIds=S.filter(s=>s.cat==='cash'&&/^(b\d|j\d|p\d|atm|atmjobs|crablab|warehouse|sc6)/.test(s.id)).map(s=>s.id);
+drugIds.forEach(i=>SELL[i]={best:'f4',other:['f2','f3','f5'],note:'Drugs: Tyrone pays most. Earlier on: Donnie (Chapter 1) or Dunk (Chapter 2).'});
+fenceIds.forEach(i=>SELL[i]={best:'f5',other:['f4','f3','f1'],note:'Jewellery and marked bills: Yasmani pays most. Earlier on: Dunk or Brian, at lower rates.'});
+['k2','k3','k7','k8','k9','k10','k11','k16'].forEach(i=>SELL[i]={best:'k1',other:['p14','p13','p2','p10','p11'],note:'Doubloons, meteorites and dive treasure: Kenton, or the counter at a pawn shop that buys collectibles.'});
+['k4','k5','k6','k12'].forEach(i=>SELL[i]={best:'p14',other:['p13','p2','p10','p11'],note:'Collectible cards: pawn shops that buy collectibles.'});
+S.filter(s=>s.cat==='car'&&!/^v/.test(s.id)).forEach(s=>SELL[s.id]={best:'v1',other:['v2'],note:'To cash in instead of keeping it: Moses buys stolen cars without a tracker; Randy buys high-end cars on his wish list.'});
+const $=i=>document.getElementById(i);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IW=1086,IH=1448;
+
+// ---------- state ----------
+let done={},on={cash:1,drugs:1,watch:1,car:1,coll:1},hideDone=false,q='';
+try{done=JSON.parse(localStorage.getItem('lmm-done')||'{}');Object.assign(on,JSON.parse(localStorage.getItem('lmm-on')||'{}'));hideDone=localStorage.getItem('lmm-hide')==='1';}catch(e){}
+const save=()=>{try{localStorage.setItem('lmm-done',JSON.stringify(done));localStorage.setItem('lmm-on',JSON.stringify(on));localStorage.setItem('lmm-hide',hideDone?'1':'0');}catch(e){}};
+$('hideDone').checked=hideDone;
+const hay=s=>(s.name+' '+s.place+' '+s.val+' '+s.how+' '+(s.codes||[]).map(c=>c.join(' ')).join(' ')+' '+CAT[s.cat].n).toLowerCase();
+S.forEach(s=>s.h=hay(s));
+let chap=3,sortBy='cat';try{chap=+(localStorage.getItem('lmm-chap2')??3);sortBy=localStorage.getItem('lmm-sort')||'cat';}catch(e){}
+$('chap').value=chap;$('sort').value=sortBy;
+const inChap=s=>!chap||(s.ch<=chap&&s.until>=chap);
+const visible=s=>on[s.cat]&&inChap(s)&&!(hideDone&&done[s.id])&&(!q||q.split(/\s+/).every(w=>s.h.includes(w)));
+
+// ---------- categories ----------
+function drawCats(){
+  $('cats').innerHTML=Object.keys(CAT).map(k=>{const all=S.filter(s=>s.cat===k),left=all.filter(s=>!done[s.id]).length;
+    return `<button class="cat ${on[k]?'':'off'}" data-k="${k}" style="--c:${CAT[k].c}" aria-pressed="${!!on[k]}"><i>${CAT[k].i}</i>${CAT[k].n} <small>${left} left</small></button>`}).join('');
+  const left=S.filter(s=>!done[s.id]).length;$('leftN').textContent=left;$('allN').textContent=S.length;
+  const earn=S.filter(s=>done[s.id]).reduce((t,s)=>t+(s.lo+s.hi)/2,0);$('earnN').textContent='$'+Math.round(earn).toLocaleString('en-US');
+}
+$('cats').addEventListener('click',e=>{const b=e.target.closest('.cat');if(!b)return;on[b.dataset.k]=on[b.dataset.k]?0:1;save();refresh();});
+$('hideDone').addEventListener('change',e=>{hideDone=e.target.checked;save();refresh();});
+$('chap').addEventListener('change',e=>{chap=+e.target.value;try{localStorage.setItem('lmm-chap2',chap);}catch(_){}refresh();});
+$('sort').addEventListener('change',e=>{sortBy=e.target.value;try{localStorage.setItem('lmm-sort',sortBy);}catch(_){}refresh();});
+let qt;$('q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{q=e.target.value.trim().toLowerCase();refresh();},120);});
+
+// ---------- map ----------
+const vp=$('vp'),plane=$('plane');let base={w:0,h:0},v={s:1,x:0,y:0},minS=1,maxS=10;
+function layout(){const r=vp.getBoundingClientRect();
+  // base = map fitted to viewport height (whole map visible top to bottom)
+  base.h=r.height;base.w=r.height*IW/IH;if(base.w>r.width){base.w=r.width;base.h=r.width*IH/IW;}
+  plane.style.width=base.w+'px';plane.style.height=base.h+'px';minS=1;}
+function clamp(){const r=vp.getBoundingClientRect(),w=base.w*v.s,h=base.h*v.s;
+  v.x=w<=r.width?(r.width-w)/2:Math.min(0,Math.max(r.width-w,v.x));
+  v.y=h<=r.height?(r.height-h)/2:Math.min(0,Math.max(r.height-h,v.y));}
+let raf=0;
+function apply(){clamp();plane.style.transform=`translate(${v.x}px,${v.y}px) scale(${v.s})`;plane.style.setProperty('--is',(1/v.s).toFixed(4));if(!raf)raf=requestAnimationFrame(()=>{raf=0;cluster();});}
+function zoomAt(ns,cx,cy){ns=Math.max(minS,Math.min(maxS,ns));const k=ns/v.s;v.x=cx-(cx-v.x)*k;v.y=cy-(cy-v.y)*k;v.s=ns;apply();}
+function centreOn(s,scale){const r=vp.getBoundingClientRect();v.s=Math.max(v.s,scale||1);
+  v.x=r.width/2-s.x/IW*base.w*v.s;v.y=r.height*(innerWidth<960?0.3:0.5)-s.y/IH*base.h*v.s;apply();}
+
+$('pins').innerHTML=S.filter(s=>s.acc!=='n').map(s=>`<button class="pin ${s.acc==='r'?'r':''}" data-id="${s.id}" style="--c:${CAT[s.cat].c};left:${s.x/IW*100}%;top:${s.y/IH*100}%" aria-label="${esc(s.name)}">${CAT[s.cat].i}</button>`).join('');
+const pinEls=[...document.querySelectorAll('.pin')];
+
+function cluster(){
+  const R2=30,groups=[];
+  pinEls.forEach(p=>{p.classList.remove('inclu');if(p.classList.contains('off'))return;
+    const s=byId[p.dataset.id],x=v.x+s.x/IW*base.w*v.s,y=v.y+s.y/IH*base.h*v.s;
+    const g=groups.find(g=>Math.abs(g.x-x)<R2&&Math.abs(g.y-y)<R2);
+    if(g){g.m.push(p);g.x=(g.x*(g.m.length-1)+x)/g.m.length;g.y=(g.y*(g.m.length-1)+y)/g.m.length;}else groups.push({x,y,m:[p]});});
+  const many=groups.filter(g=>g.m.length>1&&v.s<maxS*0.95);
+  many.forEach(g=>g.m.forEach(p=>p.classList.add('inclu')));
+  $('clusters').innerHTML=many.map((g,i)=>`<button class="clu" data-i="${i}" style="left:${g.x}px;top:${g.y}px" aria-label="${g.m.length} items here, tap to zoom in">${g.m.length}</button>`).join('');
+  $('clusters')._g=many;
+}
+
+const ptrs=new Map();let moved=0,start=null,pinch=null;
+vp.addEventListener('pointerdown',e=>{if(e.target.closest('.zoom'))return;
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;start={x:e.clientX,y:e.clientY,vx:v.x,vy:v.y};
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:v.s};}
+  $('hint').style.opacity=0;});
+addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const r=vp.getBoundingClientRect();
+  if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()];zoomAt(pinch.s*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);moved=99;return;}
+  if(ptrs.size===1&&start){const dx=e.clientX-start.x,dy=e.clientY-start.y;
+    if(Math.abs(dx)+Math.abs(dy)>6){moved=Math.abs(dx)+Math.abs(dy);vp.classList.add('drag');}
+    if(moved){v.x=start.vx+dx;v.y=start.vy+dy;apply();}}});
+const up=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);pinch=null;vp.classList.remove('drag');
+  if(ptrs.size===1){const p=[...ptrs.values()][0];start={x:p.x,y:p.y,vx:v.x,vy:v.y};}else start=null;};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+vp.addEventListener('wheel',e=>{e.preventDefault();const r=vp.getBoundingClientRect();zoomAt(v.s*Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top);},{passive:false});
+const cz=k=>{const r=vp.getBoundingClientRect();zoomAt(v.s*k,r.width/2,r.height/2);};
+$('zin').onclick=()=>cz(1.6);$('zout').onclick=()=>cz(1/1.6);$('zfit').onclick=()=>{v.s=1;apply();};
+$('clusters').addEventListener('click',e=>{if(moved>6)return;const b=e.target.closest('.clu');if(!b)return;const g=$('clusters')._g[+b.dataset.i];zoomAt(v.s*2.4,g.x,g.y);});
+$('pins').addEventListener('click',e=>{if(moved>6)return;const p=e.target.closest('.pin');if(p)openDetail(p.dataset.id,false);});
+
+// clean labels over the upscaled map's blurry or garbled text (positions from the map itself)
+const LABELS=[["Port Gellhorn",185,300,1],["Draper Island",155,252],["Capri",200,470],["Grayson",245,180],["Millport",420,190],["Ambrosia",360,305,1],["Belville",420,356],["Waning Sands",484,282],["VCIA",355,478],["Vice City",440,446,1],["Vice Beach",548,428,1],["Hamlet",360,588,1],["Watson Bay",290,620],["Key Lento",368,740,1],["Mile Zero Air Station",180,775]];
+$('labels').innerHTML=LABELS.map(([t,x,y,b])=>{const [X,Y]=T(x,y);return `<span class="lab ${b?'big':''}" style="left:${X/IW*100}%;top:${Y/IH*100}%">${t}</span>`}).join('');
+let labOn=false;try{labOn=localStorage.getItem('lmm-lab3')==='1';}catch(e){}
+const setLab=()=>{$('labels').classList.toggle('off',!labOn);$('lbl').setAttribute('aria-pressed',labOn);$('lbl').style.opacity=labOn?1:.5;};
+$('lbl').onclick=()=>{labOn=!labOn;try{localStorage.setItem('lmm-lab3',labOn?'1':'0');}catch(e){}setLab();};setLab();
+
+// ---------- detail ----------
+let sel=null;
+function accText(s){
+  if(s.acc==='a')return {t:'📍 Marker placed at "'+s.place+'", a place named on this map. Use the How text for the exact spot.',w:0};
+  if(s.acc==='r')return {t:'📍 Rough marker: this district isn\'t shown on this map, so the pin is only in the right part of the city.',w:1};
+  return {t:'No marker: random, or this place isn\'t labelled on this map.',w:1};
+}
+function openDetail(id,fromList){
+  const s=byId[id],C=CAT[s.cat];sel=id;
+  pinEls.forEach(p=>p.classList.toggle('sel',p.dataset.id===id));
+  const a=accText(s);
+  const d=$('detail');d.style.setProperty('--c',C.c);
+  d.innerHTML=`<div class="dhead"><h2>${esc(s.name)}</h2><button class="x" id="dx" aria-label="Close">×</button></div>
+   <span class="chip" style="--c:${C.c}">${C.i} ${C.n}</span>
+   <div class="val">${esc(s.val)}</div>
+   <div class="place">${esc(s.place)}</div>
+   <div class="acc ${a.w?'warn':''}">${a.t}</div>
+   ${s.unc?'<div class="acc warn">⚠️ Unconfirmed: guides disagree or only one guide reports this.</div>':''}
+   ${s.codes?`<div class="codes">${s.codes.map(([l,c])=>`<div><span>${esc(l)}</span><b class="${/^[0-9A-Z]{4,8}$/.test(c)?'':'t'}">${esc(c)}</b></div>`).join('')}</div>`:''}
+   <dl><dt>How</dt><dd>${esc(s.how)}</dd><dt>Unlock</dt><dd>${esc(s.unlock)}</dd><dt>Risk</dt><dd>${esc(s.risk)}</dd>${s.cat==='watch'?`<dt>Value</dt><dd>${W}</dd>`:''}</dl>
+   ${SELL[id]?`<div class="sell"><b>💰 Where to sell</b><p>${SELL[id].note}</p><div class="sellbtns">${[SELL[id].best,...SELL[id].other].map((b,i)=>`<button class="sb ${i?'':'best'}" data-go="${b}">${i?'':'★ '}${esc(byId[b].name.replace(/ \(.*\)$/,''))}</button>`).join('')}</div></div>`:''}
+   <label class="got"><input type="checkbox" id="dgot" ${done[id]?'checked':''}> Collected</label>`;
+  d.classList.add('open');
+  if(fromList&&s.acc!=='n'){if(!on[s.cat]){on[s.cat]=1;save();refresh();}centreOn(s,Math.max(v.s,3));if(innerWidth<960)vp.scrollIntoView({behavior:'smooth',block:'start'});}
+}
+function closeDetail(){$('detail').classList.remove('open');sel=null;pinEls.forEach(p=>p.classList.remove('sel'));}
+$('detail').addEventListener('click',e=>{if(e.target.id==='dx')closeDetail();const g=e.target.closest('[data-go]');if(g){const b=byId[g.dataset.go];if(chap&&!inChap(b)){chap=0;$('chap').value=0;refresh();}if(!on[b.cat]){on[b.cat]=1;save();refresh();}openDetail(b.id,true);}});
+$('detail').addEventListener('change',e=>{if(e.target.id==='dgot')setDone(sel,e.target.checked);});
+vp.addEventListener('click',e=>{if(moved>6)return;if(!e.target.closest('.pin,.clu,.zoom'))closeDetail();});
+addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail();});
+
+// ---------- list ----------
+const row=s=>`<div class="it ${done[s.id]?'done':''}" data-id="${s.id}" style="--c:${CAT[s.cat].c}">
+        <input type="checkbox" data-id="${s.id}" ${done[s.id]?'checked':''} aria-label="Collected: ${esc(s.name)}">
+        <span class="dot ${s.acc==='r'?'r':s.acc==='n'?'n':''}">${CAT[s.cat].i}</span>
+        <span class="tx"><b>${esc(s.name)}</b><span>${esc(s.place)}${s.acc==='n'?' · No marker':s.acc==='r'?' · Rough marker':''}${s.unc?' · Unconfirmed':''}${s.codes?' · 🔑 code':''}${s.ch>1?' · Ch '+(s.ch>4?'Final':s.ch):''}</span></span>
+        <span class="v">${esc(s.val)}</span></div>`;
+function drawList(){
+  let html='',shown=0;
+  if(sortBy==='pay'){const items=S.filter(visible).sort((a,b)=>b.hi-a.hi||b.lo-a.lo);
+    $('list').innerHTML=items.length?`<div class="grp" style="--c:var(--cash)">💰 Biggest payout first<small>${items.length} shown</small></div>`+items.map(row).join(''):'<div class="empty">Nothing matches. Try another search, chapter or category.</div>';return;}
+  for(const k of Object.keys(CAT)){
+    if(!on[k])continue;
+    const items=S.filter(s=>s.cat===k&&visible(s));const left=S.filter(s=>s.cat===k&&!done[s.id]).length;
+    if(!items.length)continue;shown+=items.length;
+    html+=`<div class="grp" style="--c:${CAT[k].c}">${CAT[k].i} ${CAT[k].n}<small>${left} left</small></div>`+
+      items.map(row).join('');
+  }
+  $('list').innerHTML=html||'<div class="empty">Nothing matches. Try another search, chapter or category.</div>';
+}
+$('list').addEventListener('click',e=>{if(e.target.matches('input'))return;const it=e.target.closest('.it');if(it)openDetail(it.dataset.id,true);});
+$('list').addEventListener('change',e=>{const c=e.target.closest('input[data-id]');if(c)setDone(c.dataset.id,c.checked);});
+
+function setDone(id,val){if(val)done[id]=1;else delete done[id];save();refresh();if(sel===id&&$('dgot'))$('dgot').checked=val;}
+function refresh(){
+  pinEls.forEach(p=>{const s=byId[p.dataset.id];p.classList.toggle('off',!visible(s));p.classList.toggle('done',!!done[s.id]);});
+  drawCats();drawList();if(base.w)cluster();
+}
+$('reset').addEventListener('click',()=>{const r=$('reset');if(!r.dataset.sure){r.dataset.sure=1;r.textContent='Tap again to untick everything';return;}
+  done={};save();refresh();delete r.dataset.sure;r.textContent='Untick everything';});
+const bkCode=()=>'LMM1.'+btoa(Object.keys(done).join(','));
+const bkMsg=t=>{$('bkmsg').textContent=t;setTimeout(()=>$('bkmsg').textContent='',4000);};
+$('bkshow').onclick=()=>{$('bktxt').value=bkCode();$('bktxt').select();};
+$('bkcopy').onclick=async()=>{const c=bkCode();$('bktxt').value=c;try{await navigator.clipboard.writeText(c);bkMsg('Copied ('+Object.keys(done).length+' items).');}catch(e){$('bktxt').select();bkMsg('Copy blocked: select the code above and copy it.');}};
+$('bkrestore').onclick=()=>{const t=$('bktxt').value.trim();
+  try{if(!t.startsWith('LMM1.'))throw 0;const ids=atob(t.slice(5)).split(',').filter(i=>byId[i]);done={};ids.forEach(i=>done[i]=1);save();refresh();bkMsg('Restored '+ids.length+' items.');}
+  catch(e){bkMsg('That code didn\'t work. Copy the whole code, starting LMM1.');}};
+addEventListener('claude:export',e=>e.detail.setRows('#list',S.map(s=>({Category:CAT[s.cat].n,Name:s.name,Place:s.place,Value:s.val,Codes:(s.codes||[]).map(c=>c.join(': ')).join('; '),How:s.how,Unlock:s.unlock,Marker:s.acc==='a'?'Approximate':s.acc==='r'?'Rough':'None',Unconfirmed:s.unc?'Yes':'',Collected:done[s.id]?'Yes':'No'}))));
+
+refresh();
+const init=()=>{layout();v.s=1;apply();};
+// map image: map.jpg beside the page, else one the viewer picked earlier, else ask
+const img=$('mapimg');let triedFile=false;
+img.addEventListener('load',()=>{$('nomap').classList.remove('show');init();});
+img.addEventListener('error',()=>{if(!triedFile){triedFile=true;let d=null;try{d=localStorage.getItem('lmm-map');}catch(e){}if(d){img.src=d;return;}}$('nomap').classList.add('show');});
+img.src='map.jpg';
+$('mapfile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+  const im=new Image(),u=URL.createObjectURL(f);
+  im.onload=()=>{const c=document.createElement('canvas');const w=Math.min(1600,im.naturalWidth);c.width=w;c.height=Math.round(im.naturalHeight*w/im.naturalWidth);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',0.85);URL.revokeObjectURL(u);
+    try{localStorage.setItem('lmm-map',d);}catch(err){}triedFile=true;img.src=d;};
+  im.src=u;});
+$('chmap').onclick=()=>$('mapfile').click();
+init();
+let rw=0;new ResizeObserver(()=>{const w=vp.clientWidth+'x'+vp.clientHeight;if(w!==rw){rw=w;layout();apply();}}).observe(vp);
+}
+</script>
+</body>
+</html>
