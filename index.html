@@ -167,7 +167,7 @@
     <textarea id="bktxt" rows="3" placeholder="Paste a backup code here" aria-label="Backup code"></textarea>
     <div class="bk"><button class="reset" id="bkrestore">Restore from code</button><span id="bkmsg" role="status"></span></div>
     <button class="reset" id="reset">Untick everything</button>
-    <p style="margin-top:8px;font-size:12px">Unofficial fan map, not affiliated with Rockstar Games. The map picture isn't included: the page uses map.jpg if it's next to this file, otherwise the image you pick (🗺 button). The Aa button adds clean place labels on top. Chapter filter uses only unlocks the guides state; anything without one shows from Chapter 1. Not affiliated with Rockstar Games.</p>
+    <p style="margin-top:8px;font-size:12px">Unofficial fan map, not affiliated with Rockstar Games. The map picture isn't included: the page uses the map image in this repo, otherwise the image you pick (🗺 button). The Aa button adds clean place labels on top. Chapter filter uses only unlocks the guides state; anything without one shows from Chapter 1. Not affiliated with Rockstar Games.</p>
   </div>
 </section>
 </div>
@@ -596,9 +596,11 @@ refresh();
 const init=()=>{layout();v.s=1;apply();};
 // map image: map.jpg beside the page, else one the viewer picked earlier, else ask
 const img=$('mapimg');let triedFile=false;
+const MAPS=['map.jpg','map.png','9C410EAF-9BFB-47D5-ABA9-BCBAAA670328.png'];let mi=0;
 img.addEventListener('load',()=>{$('nomap').classList.remove('show');init();});
-img.addEventListener('error',()=>{if(!triedFile){triedFile=true;let d=null;try{d=localStorage.getItem('lmm-map');}catch(e){}if(d){img.src=d;return;}}$('nomap').classList.add('show');});
-img.src='map.jpg';
+img.addEventListener('error',()=>{if(!triedFile&&++mi<MAPS.length){img.src=MAPS[mi];return;}
+  if(!triedFile){triedFile=true;let d=null;try{d=localStorage.getItem('lmm-map');}catch(e){}if(d){img.src=d;return;}}$('nomap').classList.add('show');});
+img.src=MAPS[0];
 $('mapfile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
   const im=new Image(),u=URL.createObjectURL(f);
   im.onload=()=>{const c=document.createElement('canvas');const w=Math.min(1600,im.naturalWidth);c.width=w;c.height=Math.round(im.naturalHeight*w/im.naturalWidth);
